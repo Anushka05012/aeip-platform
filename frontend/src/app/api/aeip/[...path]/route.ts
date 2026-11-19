@@ -1,4 +1,5 @@
 import { type NextRequest } from "next/server";
+import { userFromGitHubToken } from "@/lib/auth/githubToken";
 import { currentUser, hasRole, type Role, SESSION_COOKIE } from "@/lib/auth/session";
 
 /**
@@ -16,7 +17,9 @@ function requiredRole(method: string, path: string, search: URLSearchParams): Ro
 }
 
 async function forward(request: NextRequest, params: Promise<{ path: string[] }>) {
-    const user = currentUser(request.cookies.get(SESSION_COOKIE)?.value);
+    // A browser session, else a GitHub token from a tool such as the VS Code extension.
+    const user = currentUser(request.cookies.get(SESSION_COOKIE)?.value)
+        ?? await userFromGitHubToken(request.headers.get("authorization"));
     if (!user) return Response.json({ error: "Sign in to use AEIP." }, { status: 401 });
     const path = "/" + (await params).path.map(encodeURIComponent).join("/");
     if (!/^\/(health|api\/[a-z/-]+)$/.test(path)) return Response.json({ error: "Route not found" }, { status: 404 });

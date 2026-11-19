@@ -1,0 +1,99 @@
+{
+  "name": "aeip-change-guard",
+  "displayName": "AEIP Change Guard",
+  "description": "Before you merge: what your change could break, who should review it and how to undo it, learned from your repository's incidents.",
+  "version": "0.1.0",
+  "publisher": "aeip",
+  "license": "ISC",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SnehalBawanthade/aeip-platform.git"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Linters",
+    "Other"
+  ],
+  "keywords": [
+    "change risk",
+    "incidents",
+    "code review",
+    "devops"
+  ],
+  "main": "./out/src/extension.js",
+  "activationEvents": [
+    "workspaceContains:.git"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "aeip.checkChanges",
+        "title": "Check my changes",
+        "category": "AEIP",
+        "icon": "$(shield)"
+      },
+      {
+        "command": "aeip.showReport",
+        "title": "Show the last report",
+        "category": "AEIP"
+      },
+      {
+        "command": "aeip.clear",
+        "title": "Clear warnings",
+        "category": "AEIP"
+      }
+    ],
+    "menus": {
+      "scm/title": [
+        {
+          "command": "aeip.checkChanges",
+          "group": "navigation",
+          "when": "scmProvider == git"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "aeip.showReport"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "AEIP",
+      "properties": {
+        "aeip.url": {
+          "type": "string",
+          "default": "http://localhost:3000",
+          "description": "The AEIP dashboard's address, e.g. http://localhost:3000 or your hosted dashboard. The extension uses the same sign-in and roles as the website."
+        },
+        "aeip.repository": {
+          "type": "string",
+          "default": "",
+          "description": "GitHub repository as owner/name. Empty: taken from the 'origin' remote. Use acme/payments-api to try the demo data."
+        },
+        "aeip.baseBranch": {
+          "type": "string",
+          "default": "",
+          "description": "Branch your work will merge into. Empty: origin's default branch, else main or master."
+        },
+        "aeip.checkOnSave": {
+          "type": "boolean",
+          "default": true,
+          "description": "Re-check your changes in the background after you save a file (never prompts; the status bar shows the result)."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p .",
+    "watch": "tsc -watch -p .",
+    "test": "tsc -p . && node --test out/test/core.test.js",
+    "package": "npx --yes @vscode/vsce package --no-dependencies --skip-license"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.0",
+    "@types/vscode": "~1.90.0",
+    "typescript": "^5.6.0"
+  }
+}
