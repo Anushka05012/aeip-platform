@@ -170,6 +170,8 @@ class IntelligenceDemoService:
         self.assistant = RepositoryAssistant()
         self.failure_analyzer = FailureAnalyzer()
         self.repositories: dict[str, AnalyzedRepository] = {}
+        # A moved or renamed repository: the name a caller used (e.g. a clone's old remote) -> GitHub's current name.
+        self.aliases: dict[str, str] = self._read_aliases()
         self._lock = threading.Lock()
         self.events = EventStore(cache_dir / "events" if cache_dir else None)
         self.feedback = FeedbackStore(cache_dir / "feedback" if cache_dir else None)
@@ -425,8 +427,26 @@ class IntelligenceDemoService:
                 "files": sorted(files), "feedback": self.feedback.for_incident(entry.snapshot.repository, incident_id),
                 "riskModel": self._risk_status(entry)}
 
+    def _read_aliases(self) -> dict[str, str]:
+        path = self.cache_dir / "aliases.json" if self.cache_dir else None
+        try:
+            return json.loads(path.read_text(encoding="utf-8")) if path and path.exists() else {}
+        except (OSError, ValueError):
+            return {}
+
+    def _remember_alias(self, requested: str, canonical: str) -> None:
+        if requested.lower() == canonical.lower():
+            return
+        with self._lock:
+            self.aliases[requested.lower()] = canonical
+            aliases = dict(self.aliases)
+        if self.cache_dir:
+            self.cache_dir.mkdir(parents=True, exist_ok=True)
+            (self.cache_dir / "aliases.json").write_text(json.dumps(aliases, indent=1), encoding="utf-8")
+
     def _get(self, repository: str | None) -> AnalyzedRepository:
         name = repository or DEMO_REPOSITORY
+        name = self.aliases.get(name.lower(), name)
         with self._lock:
             for key, entry in self.repositories.items():
                 if key.lower() == name.lower():
@@ -466,6 +486,7 @@ class IntelligenceDemoService:
             source.report.stages.append(self.database_sync(snapshot.repository))
         analyzed_at = datetime.now().astimezone().isoformat(timespec="seconds")
         entry = self._register(snapshot, "GitHub (live)", source.report.stages, analyzed_at=analyzed_at)
+        self._remember_alias(repository, snapshot.repository)
         if self.cache_dir:
             self.cache_dir.mkdir(parents=True, exist_ok=True)
             payload = snapshot_to_json(snapshot) | {"stages": source.report.stages, "analyzedAt": analyzed_at}

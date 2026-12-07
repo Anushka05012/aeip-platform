@@ -122,3 +122,26 @@ def test_pull_request_is_scored_with_the_learned_model(tmp_path):
     learned = {entry["path"]: entry["learned"] for entry in report["files"]}
     assert learned["src/mod1.py"]["probability"] > learned["src/mod11.py"]["probability"]  # mod1 keeps needing fixes
     assert "dev-0" not in [item["name"] for item in report["reviewers"]]  # the author does not review themselves
+
+
+def test_a_moved_repository_is_found_by_its_old_name(tmp_path):
+    # A clone's remote can still name the old owner; GitHub answers with the new one (seen live:
+    # SnehalBawanthade/aeip-platform -> Anushka05012/aeip-platform). The old name must keep working.
+    calls = []
+
+    class Counting(FakeSource):
+        def load_snapshot(self, repository):
+            calls.append(repository)
+            return super().load_snapshot(repository)
+
+    def make(cache):
+        return IntelligenceDemoService(cache_dir=cache, github_factory=lambda: Counting(_live_snapshot()),
+                                       database_sync=None, history_loader=None)
+
+    service = make(tmp_path)
+    assert service.analyze_repository("old-owner/shop")["repository"] == "acme/shop"
+    assert service.assess_change("Old-Owner/shop", files=["src/pay.py"])["repository"] == "acme/shop"
+    service.analyze_repository("old-owner/shop")  # cached: not fetched again
+    assert calls == ["old-owner/shop"]
+    restarted = make(tmp_path)  # the alias survives a restart
+    assert restarted.assess_change("old-owner/shop", files=["src/pay.py"])["repository"] == "acme/shop"

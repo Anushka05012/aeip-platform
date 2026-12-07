@@ -154,6 +154,12 @@ this for every pull request). It never fails the build unless you pass `--fail-o
 python services/llm-service/scripts/change_guard.py --repo . --base origin/main
 ```
 
+And in the editor: the **VS Code extension** in [vscode-extension/](vscode-extension/README.md) checks your branch
+and uncommitted work against the running dashboard. It shows the risk in the status bar, a warning on each risky
+file in the Problems panel, and the full report beside your code. Build it with
+`cd vscode-extension && npm install && npm run package`, then in VS Code use Extensions → `...` →
+**Install from VSIX...**.
+
 ### Common problems
 
 | Problem | Fix |
@@ -206,7 +212,8 @@ encode/httpx, pallets/jinja, encode/starlette and Textualize/rich, and LogChunks
 ```bash
 cd services/llm-service && python -m pytest tests     # intelligence service (with the virtual environment active)
 npx tsx --test ingestion/signature.test.ts             # webhook signature checks (from the project root, after npm install)
-npx tsx --test frontend/src/lib/auth/session.test.ts   # sessions, roles, redirects
+npx tsx --test frontend/src/lib/auth/session.test.ts frontend/src/lib/auth/githubToken.test.ts   # sessions, roles, redirects, editor sign-in
+cd vscode-extension && npm install && npm test         # VS Code extension
 ```
 
 ## Sign-in and roles
@@ -228,12 +235,17 @@ the session and forwards calls to the intelligence API with `AEIP_SERVICE_TOKEN`
 rejects calls without it and re-checks the role. Actions are recorded in
 `services/llm-service/data/cache/audit.jsonl`.
 
+Tools that are not a browser (the VS Code extension) send a GitHub token instead of a session cookie. The
+dashboard asks GitHub whose token it is and applies that login's role. The answer is cached for five minutes
+under a hash of the token, and the token itself is never stored.
+
 ## Project layout
 
 | Folder | What it is |
 |---|---|
 | `services/llm-service/` | Python intelligence service: GitHub fetch, event ingestion, incidents, failure analysis, risk, DORA, retrieval, evaluation, REST API |
 | `frontend/` | Next.js dashboard, GitHub sign-in and the authenticated API proxy |
+| `vscode-extension/` | VS Code extension: the change guard in the editor (status bar, Problems panel, report) |
 | `ingestion/` | Express service: webhooks and PostgreSQL storage (Prisma) |
 | `prisma/` | Database schema and migrations |
 | `demo/` | Generator for the PayFlow demo repository |
