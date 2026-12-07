@@ -9,6 +9,7 @@ const sections = [
         items: [
             { label: "Overview", href: "/" },
             { label: "Repositories", href: "/repositories" },
+            { label: "Integrations", href: "/integrations" },
         ],
     },
     {

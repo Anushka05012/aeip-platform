@@ -19,6 +19,7 @@ import os
 import re
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -277,6 +278,22 @@ class GitHubDataSource:
     def fetch_commit(self, repository: str, sha: str) -> Commit:
         """One commit (e.g. a PR-branch commit outside the default-branch history)."""
         return self._to_commit(self._json(f"/repos/{repository}/commits/{sha}"))
+
+    # -- tool detection (tool_detection.py): file names plus a few small manifests ----------------
+    def default_branch(self, repository: str) -> str:
+        return self._json(f"/repos/{repository}").get("default_branch") or "main"
+
+    def list_paths(self, repository: str, branch: str) -> list[str]:
+        tree = self._json(f"/repos/{repository}/git/trees/{urllib.parse.quote(branch, safe='')}?recursive=1")
+        return [item["path"] for item in tree.get("tree", []) if item.get("type") == "blob"]
+
+    def read_text(self, repository: str, path: str, branch: str) -> str | None:
+        try:
+            raw = self._request(f"{API}/repos/{repository}/contents/{urllib.parse.quote(path)}"
+                                f"?ref={urllib.parse.quote(branch, safe='')}", accept="application/vnd.github.raw+json")
+        except GitHubError:
+            return None
+        return raw[:MAX_FILE_BYTES].decode("utf-8", errors="ignore")
 
     def _workflow_runs(self, repository: str) -> list[Deployment]:
         started = time.perf_counter()

@@ -169,3 +169,30 @@ export type ChangeAssessment = {
   checks: string[];
   model: { active: boolean; message: string; meaning: string };
 };
+
+/** Integrations (GET /api/integrations): tools the repository uses and how their data reaches AEIP. */
+export type ConnectorField = { key: string; label: string; secret: boolean; env: string; required: boolean; default: string; help: string };
+export type SyncResult = { connector: string; ok: boolean; received: number; added: number; error: string; time: string };
+export type IntegrationTool = {
+  id: string; name: string; category: string; categoryLabel: string;
+  webhook: string | null; pull: string | null; builtin: boolean; logs: boolean; setup: string;
+  status: "connected" | "detected" | "available" | "error";
+  detected: boolean; evidence: string[];
+  received: { events: number; last: string | null };
+  webhookEndpoint: { path: string; url: string } | null;
+  logsEndpoint: { url: string } | null;
+  pullConnector: {
+    id: string; name: string; note: string; fields: ConnectorField[];
+    configured: boolean; settings: Record<string, string>;
+    secrets: { key: string; label: string; env: string; required: boolean; set: boolean }[];
+    ready: boolean; lastSync: SyncResult | null; syncedUntil: string | null;
+  } | null;
+};
+export type IntegrationsOverview = {
+  repository: string;
+  detection: { detectedAt: string; source: string; filesScanned: number } | null;
+  detectionError?: string;
+  summary: { inUse: number; connected: number; needsSetup: number };
+  autoSyncMinutes: number; publicUrl: string; ingestKeyRequired: boolean;
+  tools: IntegrationTool[];
+};

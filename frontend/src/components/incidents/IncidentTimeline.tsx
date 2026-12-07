@@ -10,6 +10,7 @@ const sources: Record<string, { label: string; dot: string }> = {
     database: { label: "Database", dot: "bg-warn" },
     alert: { label: "Alert", dot: "bg-bad" },
     infra: { label: "Infra", dot: "bg-warn" },
+    ticket: { label: "Ticket", dot: "bg-muted" },
 };
 
 type Row = { entry: TimelineEntry; count: number; last: string };

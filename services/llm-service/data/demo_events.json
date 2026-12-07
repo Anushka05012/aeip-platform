@@ -30,7 +30,11 @@
    "service": "payments-db",
    "environment": "production",
    "severity": "critical",
-   "fingerprint": "PaymentsDbLatency"
+   "fingerprint": "PaymentsDbLatency",
+   "attributes": {
+    "provider": "alertmanager",
+    "alertname": "PaymentsDbLatency"
+   }
   },
   {
    "source": "alert",
@@ -40,7 +44,11 @@
    "service": "payments-db",
    "environment": "production",
    "severity": "info",
-   "fingerprint": "PaymentsDbLatency"
+   "fingerprint": "PaymentsDbLatency",
+   "attributes": {
+    "provider": "alertmanager",
+    "alertname": "PaymentsDbLatency"
+   }
   },
   {
    "source": "database",
@@ -71,7 +79,11 @@
    "service": "payments-api",
    "environment": "production",
    "severity": "critical",
-   "fingerprint": "PaymentErrorRate"
+   "fingerprint": "PaymentErrorRate",
+   "attributes": {
+    "provider": "alertmanager",
+    "alertname": "PaymentErrorRate"
+   }
   },
   {
    "source": "deploy",
@@ -94,7 +106,11 @@
    "service": "payments-api",
    "environment": "production",
    "severity": "info",
-   "fingerprint": "PaymentErrorRate"
+   "fingerprint": "PaymentErrorRate",
+   "attributes": {
+    "provider": "alertmanager",
+    "alertname": "PaymentErrorRate"
+   }
   }
  ],
  "logs": [

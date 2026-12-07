@@ -1,4 +1,4 @@
-import { AssistantAnswer, CauseVerdict, ChangeAssessment, FailureExplanation, IncidentDetail, IncidentSummary, IncidentTrackRecord, IntelligenceOverview, RepositorySummary, RiskModel } from "@/types";
+import { AssistantAnswer, CauseVerdict, ChangeAssessment, FailureExplanation, IncidentDetail, IncidentSummary, IncidentTrackRecord, IntegrationsOverview, IntelligenceOverview, RepositorySummary, RiskModel, SyncResult } from "@/types";
 
 // Same-origin backend-for-frontend (src/app/api/aeip): it adds auth and forwards to INTELLIGENCE_API_URL.
 const baseUrl = "/api/aeip";
@@ -103,5 +103,34 @@ export function assessChange(input: { pullRequest?: string; files?: string[] }, 
   return request<ChangeAssessment>("/api/changes/assess", {
     method: "POST",
     body: JSON.stringify({ ...input, repository: repository || undefined }),
+  });
+}
+
+/** Tools the repository uses (detected from its files) and how each one's data reaches AEIP. */
+export function getIntegrations(repository = getActiveRepository()): Promise<IntegrationsOverview> {
+  const query = repository ? `?repository=${encodeURIComponent(repository)}` : "";
+  return request<IntegrationsOverview>(`/api/integrations${query}`);
+}
+
+export function rescanIntegrations(repository = getActiveRepository()): Promise<IntegrationsOverview> {
+  return request<IntegrationsOverview>("/api/integrations/detect", {
+    method: "POST", body: JSON.stringify({ repository: repository || undefined }),
+  });
+}
+
+/** Save (or with settings = null, remove) a pull connector. Tokens are never sent: they live in the service's .env. */
+export function configureIntegration(tool: string, settings: Record<string, unknown> | null,
+  repository = getActiveRepository()): Promise<IntegrationsOverview> {
+  return request<IntegrationsOverview>("/api/integrations/configure", {
+    method: "POST",
+    body: JSON.stringify({ repository: repository || undefined, tool, ...(settings ? { settings } : { remove: true }) }),
+  });
+}
+
+export function syncIntegrations(tool?: string, repository = getActiveRepository()): Promise<{
+  results: SyncResult[]; integrations: IntegrationsOverview;
+}> {
+  return request("/api/integrations/sync", {
+    method: "POST", body: JSON.stringify({ repository: repository || undefined, tool }),
   });
 }
