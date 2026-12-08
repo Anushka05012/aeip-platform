@@ -2,8 +2,8 @@
 
 Every source is normalised into one `OpsEvent` shape so the incident engine can line them up with
 commits and CI runs on a single timeline. Adapters accept the webhook payloads the tools already
-send (Vercel, Render, Sentry, GitHub deployments, Prometheus Alertmanager), a generic JSON format,
-and raw log text. All text is secret-redacted before it is stored.
+send (Vercel, Render, Sentry, GitHub deployments, Prometheus Alertmanager; more in tool_adapters.py),
+a generic JSON format, and raw log text. All text is secret-redacted before it is stored.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from typing import Any, Callable, Iterable
 
 from .failure_analysis import redact_secrets
 
-SOURCES = {"deploy", "app", "database", "alert", "ci", "vcs", "infra"}
+SOURCES = {"deploy", "app", "database", "alert", "ci", "vcs", "infra", "ticket"}
 SEVERITIES = ("debug", "info", "warning", "error", "critical")
 MAX_EVENTS_PER_REPOSITORY = 5000
 MAX_TEXT = 4000
@@ -41,9 +41,10 @@ def parse_time(value: Any) -> datetime:
     if isinstance(value, (int, float)):
         return datetime.fromtimestamp(value / 1000 if value > 1e11 else value, tz=timezone.utc)
     if isinstance(value, str) and value.strip():
-        text = value.strip().replace("Z", "+00:00")
+        text = re.sub(r"\s*(UTC|GMT)$", "+00:00", value.strip().replace("Z", "+00:00"))
         if re.fullmatch(r"\d+(\.\d+)?", text):
             return parse_time(float(text))
+        text = re.sub(r"(\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?[+-]\d{2})(\d{2})$", r"\1:\2", text)  # +0000 -> +00:00
         return as_utc(datetime.fromisoformat(text.replace(" ", "T", 1) if "T" not in text else text))
     raise ValueError("Every event needs a time (ISO 8601 or epoch).")
 

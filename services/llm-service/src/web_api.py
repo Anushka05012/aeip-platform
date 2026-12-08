@@ -30,15 +30,18 @@ from .dora import DoraMetrics, calculate_dora
 from .embeddings import make_embedder, tokenize
 from .failure_analysis import FailureAnalyzer
 from .feedback import FeedbackStore
-from .events import ADAPTERS, EventStore, make_event, parse_log_text
+from .connectors import Http
+from .events import EventStore, make_event, parse_log_text
 from .flaky import detect_flaky
 from .incidents import ai_narrative, detect_incidents
+from .integrations import IntegrationHub, start_auto_sync
 from .github_source import GitHubDataSource, GitHubError, is_source_code, parse_repository
 from .git_history import HISTORY_YEARS, HistoryError, load_history
 from .learned_risk import RiskLearning, learn
 from .pipeline import IntelligencePipeline
 from .risk_engine import RiskResult
 from .seed_data import JsonSeedDataSource, snapshot_from_json, snapshot_to_json
+from .tool_adapters import ALL_ADAPTERS
 
 try:
     from dotenv import load_dotenv
@@ -161,7 +164,8 @@ class IntelligenceDemoService:
     def __init__(self, cache_dir: Path | None = CACHE_DIR,
                  github_factory: Callable[[], GitHubDataSource] = GitHubDataSource,
                  database_sync: Callable[[str], dict[str, Any]] | None = sync_to_database,
-                 history_loader: Callable[[str, bool], list[Commit]] | None | str = "git") -> None:
+                 history_loader: Callable[[str, bool], list[Commit]] | None | str = "git",
+                 connector_http: Callable[[], Http] = Http, environ: dict[str, str] | None = None) -> None:
         self.cache_dir = cache_dir
         self.history_loader = git_history_loader(cache_dir) if history_loader == "git" else history_loader
         self.github_factory = github_factory
@@ -175,6 +179,7 @@ class IntelligenceDemoService:
         self._lock = threading.Lock()
         self.events = EventStore(cache_dir / "events" if cache_dir else None)
         self.feedback = FeedbackStore(cache_dir / "feedback" if cache_dir else None)
+        self.integrations = IntegrationHub(self.events, cache_dir, connector_http, environ)
         self._load_demo_events()
         demo = JsonSeedDataSource(ROOT / "data" / "demo_repository.json").load_snapshot(DEMO_REPOSITORY)
         self._register(demo, "demo fixture", [], window=(START, NOW, 7))
@@ -200,12 +205,19 @@ class IntelligenceDemoService:
             if len(items) > 1000:
                 raise ValueError("At most 1000 events per request.")
             events = [make_event(item) for item in items]
-        elif adapter in ADAPTERS:
+        elif adapter in ALL_ADAPTERS:
             if not isinstance(payload, dict):
                 raise ValueError(f"A {adapter} webhook payload must be a JSON object.")
-            events = ADAPTERS[adapter](payload)
+            if adapter == "cloudwatch" and payload.get("Type") == "SubscriptionConfirmation":
+                # AWS SNS asks the endpoint to confirm once. AEIP does not fetch URLs from webhook bodies;
+                # an admin opens this link (it is also in the service log).
+                link = str(payload.get("SubscribeURL", ""))
+                print(f"[intelligence-api] Confirm the SNS subscription for {repository} by opening: {link}")
+                return {"repository": repository, "received": 0, "added": 0, "subscribeUrl": link,
+                        "note": "Open subscribeUrl once to confirm the AWS SNS subscription."}
+            events = ALL_ADAPTERS[adapter](payload)
         else:
-            raise ValueError(f"Unknown event format {adapter!r}; use generic, logs or {', '.join(sorted(ADAPTERS))}.")
+            raise ValueError(f"Unknown event format {adapter!r}; use generic, logs or {', '.join(sorted(ALL_ADAPTERS))}.")
         added = self.events.add(repository, events)
         return {"repository": repository, "received": len(events), "added": added}
 
@@ -226,6 +238,52 @@ class IntelligenceDemoService:
             counts[item.source] = counts.get(item.source, 0) + 1
         return {"repository": name, "total": len(events), "bySource": counts,
                 "events": [item.to_json() for item in events[-max(1, min(limit, 5000)):]]}
+
+    # -- integrations: which tools the repository uses and how their data arrives --
+    def _integration_repository(self, repository: str | None) -> str:
+        name = repository or DEMO_REPOSITORY
+        try:
+            return self._get(name).snapshot.repository
+        except KeyError:
+            return parse_repository(name)
+
+    def integration_overview(self, repository: str | None = None) -> dict[str, Any]:
+        """Tools in use and their connection state; detects on first view, then serves the cached scan."""
+        name = self._integration_repository(repository)
+        if self.integrations.detection(name) is None:
+            try:
+                return self.detect_integrations(name)
+            except GitHubError as exc:
+                return self.integrations.overview(name) | {"detectionError": str(exc)}
+        return self.integrations.overview(name)
+
+    def detect_integrations(self, repository: str | None = None) -> dict[str, Any]:
+        """Scan the repository's file names and a few small manifests for traces of the tools it uses."""
+        name = self._integration_repository(repository)
+        try:
+            entry = self._get(name)
+        except KeyError:
+            entry = None
+        messages = [item.message for item in entry.snapshot.commits] if entry else []
+        if entry and entry.source == "demo fixture":
+            texts: dict[str, str] = {}
+            for document in entry.snapshot.documents:
+                texts[document.path] = texts.get(document.path, "") + document.content + "\n"
+            self.integrations.detect(name, list(texts), texts.get, messages, "demo fixture")
+        else:
+            github = self.github_factory()
+            branch = (entry.snapshot.default_branch if entry and entry.snapshot.default_branch
+                      else github.default_branch(name))
+            paths = github.list_paths(name, branch)
+            self.integrations.detect(name, paths, lambda path: github.read_text(name, path, branch), messages,
+                                     f"GitHub ({branch})")
+        return self.integrations.overview(name)
+
+    def configure_integration(self, repository: str | None, tool: str, settings: Any) -> dict[str, Any]:
+        return self.integrations.configure(self._integration_repository(repository), tool, settings)
+
+    def sync_integrations(self, repository: str | None, tool: str | None = None) -> dict[str, Any]:
+        return self.integrations.sync(self._integration_repository(repository), tool or None)
 
     # -- incidents across tools -------------------------------------------------
     def _incidents(self, repository: str | None):
@@ -731,6 +789,8 @@ class IntelligenceRequestHandler(BaseHTTPRequestHandler):
                 self._handle(lambda: self.service.incident(incident_id, repository, use_ai))
             else:
                 self._handle(lambda: self.service.incidents(repository))
+        elif url.path == "/api/integrations":
+            self._handle(lambda: self.service.integration_overview(repository))
         elif url.path == "/api/events":
             query = parse_qs(url.query)
             self._handle(lambda: self.service.list_events(repository, query.get("source", [None])[0],
@@ -767,11 +827,15 @@ class IntelligenceRequestHandler(BaseHTTPRequestHandler):
                 return self.service.ingest_events(target, body, fmt)
             self._handle(ingest)
         elif path in ("/api/assistant", "/api/repositories/analyze", "/api/failures/explain", "/api/incidents/feedback",
-                      "/api/changes/assess"):
+                      "/api/changes/assess", "/api/integrations/detect", "/api/integrations/sync",
+                      "/api/integrations/configure"):
             action = {"/api/assistant": "assistant.ask", "/api/repositories/analyze": "repository.analyze",
                       "/api/failures/explain": "failure.explain", "/api/incidents/feedback": "incident.feedback",
-                      "/api/changes/assess": "change.assess"}[path]
-            caller = self._caller("member", action)
+                      "/api/changes/assess": "change.assess", "/api/integrations/detect": "integrations.detect",
+                      "/api/integrations/sync": "integrations.sync",
+                      "/api/integrations/configure": "integrations.configure"}[path]
+            # Connector settings decide where AEIP sends the organisation's API tokens: admins only.
+            caller = self._caller("admin" if path == "/api/integrations/configure" else "member", action)
             if caller is None:
                 return
             audit(action, *caller)
@@ -780,6 +844,18 @@ class IntelligenceRequestHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Route not found"})
 
     def _post_action(self, path: str, user: str = "") -> None:
+        if path.startswith("/api/integrations/"):
+            def integrations() -> dict[str, Any]:
+                body = self._read_body(50_000)
+                repository = body.get("repository") or None
+                if path.endswith("/detect"):
+                    return self.service.detect_integrations(repository)
+                if path.endswith("/sync"):
+                    return self.service.sync_integrations(repository, str(body.get("tool") or "") or None)
+                return self.service.configure_integration(repository, str(body.get("tool", "")),
+                                                          None if body.get("remove") else body.get("settings", {}))
+            self._handle(integrations)
+            return
         if path == "/api/changes/assess":
             def assess() -> dict[str, Any]:
                 body = self._read_body(200_000)
@@ -819,6 +895,8 @@ class IntelligenceRequestHandler(BaseHTTPRequestHandler):
 
 def serve(host: str = "127.0.0.1", port: int = 8001) -> None:
     server = ThreadingHTTPServer((host, port), IntelligenceRequestHandler)
+    if start_auto_sync(IntelligenceRequestHandler.service.integrations):
+        print(f"Pull connectors sync every {os.environ.get('AEIP_SYNC_MINUTES')} minutes (AEIP_SYNC_MINUTES)")
     print(f"AEIP intelligence API listening on http://{host}:{port}")
     print("LLM mode:", "Groq" if groq_client_if_configured() else "offline (set GROQ_API_KEY in .env for Groq answers)")
     server.serve_forever()

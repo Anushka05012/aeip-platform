@@ -11,6 +11,8 @@ const API = process.env.INTELLIGENCE_API_URL ?? "http://localhost:8001";
 
 function requiredRole(method: string, path: string, search: URLSearchParams): Role {
     if (method === "POST" && path.startsWith("/api/events")) return "admin";
+    // Connector settings decide where the organisation's API tokens are sent.
+    if (method === "POST" && path === "/api/integrations/configure") return "admin";
     if (method === "POST") return "member"; // analyse, explain, ask: they spend GitHub and LLM quota
     if (path === "/api/incidents" && search.get("ai") === "1") return "member";
     return "viewer";
