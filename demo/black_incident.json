@@ -1,0 +1,140 @@
+{
+ "_about": "SIMULATED incident for the AEIP demo. Expected top cause: commit 1ffeb27 (Remove preview features from the --enable-unstable-feature list without rejectin), which changed src/black/__init__.py. Check: https://github.com/psf/black/commit/1ffeb279aa37a737e8dd976e1b7f9b09f144821c",
+ "expected": {
+  "commit": "1ffeb279aa37a737e8dd976e1b7f9b09f144821c",
+  "file": "src/black/__init__.py",
+  "commitTime": "2026-12-07T05:16:44+00:00"
+ },
+ "events": [
+  {
+   "source": "app",
+   "kind": "error",
+   "severity": "error",
+   "time": "2026-12-07T05:41:44Z",
+   "service": "black-web-demo",
+   "environment": "production",
+   "title": "INTERNAL ERROR: produced code that is not equivalent to the source",
+   "message": "Traceback (most recent call last):\n  File \"app/handlers.py\", line 41, in format_request\n  File \"src/black/__init__.py\", line 212, in __init___visit\nAssertionError: INTERNAL ERROR: produced code that is not equivalent to the source",
+   "attributes": {
+    "simulated": true,
+    "note": "demo incident written by scripts/make_demo_incident.py"
+   }
+  },
+  {
+   "source": "app",
+   "kind": "error",
+   "severity": "error",
+   "time": "2026-12-07T05:42:44Z",
+   "service": "black-web-demo",
+   "environment": "production",
+   "title": "INTERNAL ERROR: produced code that is not equivalent to the source",
+   "message": "Traceback (most recent call last):\n  File \"app/handlers.py\", line 41, in format_request\n  File \"src/black/__init__.py\", line 212, in __init___visit\nAssertionError: INTERNAL ERROR: produced code that is not equivalent to the source",
+   "attributes": {
+    "simulated": true,
+    "note": "demo incident written by scripts/make_demo_incident.py"
+   }
+  },
+  {
+   "source": "app",
+   "kind": "error",
+   "severity": "error",
+   "time": "2026-12-07T05:44:44Z",
+   "service": "black-web-demo",
+   "environment": "production",
+   "title": "INTERNAL ERROR: produced code that is not equivalent to the source",
+   "message": "Traceback (most recent call last):\n  File \"app/handlers.py\", line 41, in format_request\n  File \"src/black/__init__.py\", line 212, in __init___visit\nAssertionError: INTERNAL ERROR: produced code that is not equivalent to the source",
+   "attributes": {
+    "simulated": true,
+    "note": "demo incident written by scripts/make_demo_incident.py"
+   }
+  },
+  {
+   "source": "app",
+   "kind": "error",
+   "severity": "error",
+   "time": "2026-12-07T05:45:44Z",
+   "service": "black-web-demo",
+   "environment": "production",
+   "title": "INTERNAL ERROR: produced code that is not equivalent to the source",
+   "message": "Traceback (most recent call last):\n  File \"app/handlers.py\", line 41, in format_request\n  File \"src/black/__init__.py\", line 212, in __init___visit\nAssertionError: INTERNAL ERROR: produced code that is not equivalent to the source",
+   "attributes": {
+    "simulated": true,
+    "note": "demo incident written by scripts/make_demo_incident.py"
+   }
+  },
+  {
+   "source": "app",
+   "kind": "error",
+   "severity": "error",
+   "time": "2026-12-07T05:47:44Z",
+   "service": "black-web-demo",
+   "environment": "production",
+   "title": "INTERNAL ERROR: produced code that is not equivalent to the source",
+   "message": "Traceback (most recent call last):\n  File \"app/handlers.py\", line 41, in format_request\n  File \"src/black/__init__.py\", line 212, in __init___visit\nAssertionError: INTERNAL ERROR: produced code that is not equivalent to the source",
+   "attributes": {
+    "simulated": true,
+    "note": "demo incident written by scripts/make_demo_incident.py"
+   }
+  },
+  {
+   "source": "app",
+   "kind": "error",
+   "severity": "error",
+   "time": "2026-12-07T05:50:44Z",
+   "service": "black-web-demo",
+   "environment": "production",
+   "title": "INTERNAL ERROR: produced code that is not equivalent to the source",
+   "message": "Traceback (most recent call last):\n  File \"app/handlers.py\", line 41, in format_request\n  File \"src/black/__init__.py\", line 212, in __init___visit\nAssertionError: INTERNAL ERROR: produced code that is not equivalent to the source",
+   "attributes": {
+    "simulated": true,
+    "note": "demo incident written by scripts/make_demo_incident.py"
+   }
+  },
+  {
+   "source": "app",
+   "kind": "error",
+   "severity": "error",
+   "time": "2026-12-07T05:53:44Z",
+   "service": "black-web-demo",
+   "environment": "production",
+   "title": "INTERNAL ERROR: produced code that is not equivalent to the source",
+   "message": "Traceback (most recent call last):\n  File \"app/handlers.py\", line 41, in format_request\n  File \"src/black/__init__.py\", line 212, in __init___visit\nAssertionError: INTERNAL ERROR: produced code that is not equivalent to the source",
+   "attributes": {
+    "simulated": true,
+    "note": "demo incident written by scripts/make_demo_incident.py"
+   }
+  },
+  {
+   "source": "alert",
+   "service": "black-web-demo",
+   "environment": "production",
+   "fingerprint": "demo-format-errors",
+   "title": "black-web-demo: formatting error rate above 5%",
+   "attributes": {
+    "simulated": true,
+    "note": "demo incident written by scripts/make_demo_incident.py",
+    "provider": "alertmanager",
+    "alertname": "FormatErrorRate"
+   },
+   "kind": "alert.firing",
+   "severity": "critical",
+   "time": "2026-12-07T05:46:44Z"
+  },
+  {
+   "source": "alert",
+   "service": "black-web-demo",
+   "environment": "production",
+   "fingerprint": "demo-format-errors",
+   "title": "black-web-demo: formatting error rate above 5%",
+   "attributes": {
+    "simulated": true,
+    "note": "demo incident written by scripts/make_demo_incident.py",
+    "provider": "alertmanager",
+    "alertname": "FormatErrorRate"
+   },
+   "kind": "alert.resolved",
+   "severity": "info",
+   "time": "2026-12-07T06:21:44Z"
+  }
+ ]
+}
