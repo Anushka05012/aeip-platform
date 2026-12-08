@@ -703,8 +703,13 @@ class IntelligenceRequestHandler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", origin if origin in ALLOWED_ORIGINS else "http://localhost:3000")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-AEIP-Key")
-        self.end_headers()
-        self.wfile.write(encoded)
+        try:
+            self.end_headers()
+            self.wfile.write(encoded)
+        except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
+            # The caller (usually the dashboard proxy) hung up before the answer was ready.
+            print(f"[intelligence-api] client disconnected before the {int(status)} reply to {self.path}")
+            self.close_connection = True
 
     def _read_raw(self, limit: int) -> bytes:
         content_length = int(self.headers.get("Content-Length", "0"))
