@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import PurePosixPath
@@ -266,11 +267,24 @@ def _score(candidate: Candidate, start: datetime, signals: Sequence[TimelineItem
                                               f"at {item.time:%H:%M}")
                 break
     if candidate.kind == "migration":
+        # Recovery needs this migration's own finish, during the incident: a migration that finished before the
+        # first error cannot be why the errors stopped.
+        name = _migration_name(candidate.title)
         finished = next((item for item in timeline if item.source == "database" and item.kind == "migration"
-                         and item.time > candidate.time and "finish" in item.title.lower()), None)
+                         and item.time > candidate.time and item.time >= start and "finish" in item.title.lower()
+                         and (not name or name in item.title.lower())), None)
         if finished and abs((end - finished.time).total_seconds()) <= QUIET_AFTER_FIX.total_seconds():
             candidate.scores["recovery"] = 1.0
             candidate.evidence.append(f"Errors stopped when the migration finished at {finished.time:%H:%M}")
+
+
+_MIGRATION_NAME = re.compile(r"(?i)migrat\w*\s+(?:started|applying)?:?\s*([\w.-]*\d[\w.-]*)")
+
+
+def _migration_name(title: str) -> str:
+    """'migration started: 0042_add_index' -> '0042_add_index' ('' when the title names no migration)."""
+    match = _MIGRATION_NAME.search(title)
+    return match.group(1).lower() if match else ""
 
 
 def _minutes(value: float) -> str:

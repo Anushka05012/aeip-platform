@@ -141,3 +141,12 @@ def test_http_ingest_requires_the_key_when_configured(monkeypatch):
             assert json.loads(response.read())["total"] == 2
     finally:
         server.shutdown()
+
+
+def test_absolute_paths_in_stack_traces_are_kept():
+    from src.events import files_in
+
+    trace = ('Traceback (most recent call last):\n  File "/app/src/payflow/service.py", line 40, in settle\n'
+             '  File "/usr/local/lib/python3.12/site-packages/psycopg/cursor.py", line 9\nKeyError: \'GBP\'\n'
+             'see https://example.com/docs/page.js')
+    assert files_in(trace) == ["app/src/payflow/service.py"]

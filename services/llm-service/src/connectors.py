@@ -32,7 +32,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from .events import OpsEvent, from_alertmanager, from_render, from_sentry, from_vercel, make_event, parse_log_text, \
+from .events import SOURCES, OpsEvent, from_alertmanager, from_render, from_sentry, from_vercel, make_event, parse_log_text, \
     parse_time
 from .tool_adapters import from_circleci, from_gitlab, from_heroku, from_jenkins, from_jira, from_launchdarkly, \
     from_netlify, from_opsgenie, from_pagerduty
@@ -285,18 +285,33 @@ def fetch_alertmanager(ctx: Context) -> list[OpsEvent]:
 
 # Logs --------------------------------------------------------------------------------------------
 
+LOKI_PAGE = 2000
+LOKI_MAX_PAGES = 10
+SOURCE_LABEL = "aeip_source"  # a stream label that overrides "Treat as", so one query can carry app and database logs
+
+
 def fetch_loki(ctx: Context) -> list[OpsEvent]:
     headers = {}
     if ctx.secrets.get("token"):
         headers["Authorization"] = (_basic(ctx.secrets["user"], ctx.secrets["token"]) if ctx.secrets.get("user")
                                     else f"Bearer {ctx.secrets['token']}")
-    params = {"query": ctx.get("query"), "start": str(_ms(ctx.since) * 1_000_000), "end": str(_ms(ctx.until) * 1_000_000),
-              "limit": "2000", "direction": "forward"}
-    body = ctx.http.json(f"{ctx.base()}/loki/api/v1/query_range?{urllib.parse.urlencode(params)}", headers) or {}
+    start, end = _ms(ctx.since) * 1_000_000, _ms(ctx.until) * 1_000_000
+    streams: list[dict[str, Any]] = []
+    for _ in range(LOKI_MAX_PAGES):  # a busy window has more lines than one response carries: page forward
+        params = {"query": ctx.get("query"), "start": str(start), "end": str(end), "limit": str(LOKI_PAGE),
+                  "direction": "forward"}
+        body = ctx.http.json(f"{ctx.base()}/loki/api/v1/query_range?{urllib.parse.urlencode(params)}", headers) or {}
+        page = [stream for stream in _get_list(body, "data", "result") if isinstance(stream, dict)]
+        streams += page
+        stamps = [int(value[0]) for stream in page for value in stream.get("values") or []]
+        if len(stamps) < LOKI_PAGE:
+            break
+        start = max(stamps) + 1
     events: list[OpsEvent] = []
-    for stream in _get_list(body, "data", "result"):
+    for stream in streams:
         labels = stream.get("stream") or {}
         service = labels.get("service_name") or labels.get("app") or labels.get("service") or labels.get("job") or ""
+        source = labels.get(SOURCE_LABEL) if labels.get(SOURCE_LABEL) in SOURCES else ctx.get("source") or "app"
         lines = []
         for stamp, line in stream.get("values") or []:
             when = _iso(datetime.fromtimestamp(int(stamp) / 1e9, tz=timezone.utc))
@@ -309,7 +324,7 @@ def fetch_loki(ctx: Context) -> list[OpsEvent]:
                 except json.JSONDecodeError:
                     pass
             lines.append(f"{when} {line}")
-        events += parse_log_text("\n".join(lines), ctx.get("source") or "app", service, labels.get("env", ""),
+        events += parse_log_text("\n".join(lines), source, service, labels.get("env", ""),
                                  min_severity=ctx.get("min_severity") or "warning")
     return events
 
@@ -516,7 +531,8 @@ CONNECTORS: dict[str, Connector] = {item.id: item for item in [
               fetch_alertmanager, "Alertmanager keeps no history: a pull sees only alerts firing now. Use the webhook for the full record."),
     Connector("loki", "Grafana Loki", (_BASE(help="e.g. http://loki:3100 or your Grafana Cloud logs URL"),
                                        Field("query", "LogQL query", help='e.g. {app="payments"} |= "error"'),
-                                       Field("source", "Treat as", default="app", required=False, help="app or database"),
+                                       Field("source", "Treat as", default="app", required=False,
+                                             help="app or database; a stream label aeip_source overrides it"),
                                        Field("user", "User (Grafana Cloud)", secret=True, env="LOKI_USER", required=False),
                                        _TOKEN("LOKI_TOKEN", "Token", required=False)), fetch_loki),
     Connector("elasticsearch", "Elasticsearch / OpenSearch", (

@@ -24,7 +24,9 @@ SEVERITIES = ("debug", "info", "warning", "error", "critical")
 MAX_EVENTS_PER_REPOSITORY = 5000
 MAX_TEXT = 4000
 
-_PATH = re.compile(r"(?<![\w/.-])((?:[\w.-]+/)*[\w.-]+\.(?:py|js|jsx|ts|tsx|go|rb|rs|java|kt|cs|php|sql|c|cpp))\b")
+# A leading "/" is allowed so absolute paths in stack traces (File "/app/src/x.py") are kept; they are matched
+# against repository paths on their trailing segments.
+_PATH = re.compile(r"(?<![\w/.-])/?((?:[\w.-]+/)*[\w.-]+\.(?:py|js|jsx|ts|tsx|go|rb|rs|java|kt|cs|php|sql|c|cpp))\b")
 _VOLATILE = re.compile(r"0x[0-9a-f]+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\b[0-9a-f]{12,}\b|\d+",
                        re.IGNORECASE)
 _QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"")

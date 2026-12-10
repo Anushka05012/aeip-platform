@@ -76,7 +76,13 @@ For a local demo, a tunnel such as `ngrok http 8001` gives you a public URL.
    and click **Connect**. This needs the admin role.
 3. Click **Pull now** (member role), or set `AEIP_SYNC_MINUTES=10` so the service pulls by itself.
 
-Each pull starts 10 minutes before the previous one ended, and event ids remove the duplicates.
+Each pull starts 10 minutes before the previous one ended, and event ids remove the duplicates. A Loki pull pages through
+busy windows (up to 20,000 lines per pull).
+
+**One Loki query for app and database logs:** Loki's *Treat as* setting applies to the whole query. If the
+streams carry a label `aeip_source` (`app` or `database`), AEIP uses it per stream instead, so database lines
+are read as database events (lock timeouts, deadlocks, migrations, slow queries) and app lines as app errors.
+`payflow-demo` sets this label from a Docker label in its Grafana Alloy config.
 
 **Why tokens are not typed into the page:** they stay in the service's environment, so they are never sent
 through the browser, written to AEIP's cache, or shown back to anyone. If two repositories need different

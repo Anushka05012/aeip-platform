@@ -68,6 +68,20 @@ def test_rollback_that_stops_the_errors_is_recovery_evidence():
     assert not any("Roll back" in step for step in incident.next_steps)  # already rolled back
 
 
+def test_only_the_migration_that_finishes_during_the_incident_gets_recovery_credit():
+    def migration(minute, title):
+        return make_event({"source": "database", "kind": "migration", "time": at(minute), "title": title, "service": "db"})
+
+    events = [migration(-6, "migration started: 0001_init"), migration(-5.9, "migration finished: 0001_init in 0.1s"),
+              migration(-1, "migration started: 0002_backfill"),
+              error(0, "canceling statement due to lock timeout", (), "db", "database"),
+              error(1, "canceling statement due to lock timeout", (), "db", "database"),
+              migration(1.5, "migration finished: 0002_backfill in 150.0s")]
+    candidates = {item.title: item for item in detect_incidents(snapshot([]), events)[0].candidates}
+    assert candidates["migration started: 0002_backfill"].scores.get("recovery") == 1.0
+    assert "recovery" not in candidates["migration started: 0001_init"].scores
+
+
 def test_migration_before_database_errors_is_suspected():
     events = [make_event({"source": "database", "kind": "migration", "time": at(-5), "title": "Applying migration 0009",
                           "service": "db"}),

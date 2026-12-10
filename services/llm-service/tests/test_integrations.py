@@ -295,6 +295,31 @@ def test_settings_keep_secrets_out_and_limit_variable_overrides():
         clean_settings(sentry, {"organization": "a"})
 
 
+def test_loki_pages_through_busy_windows_and_reads_the_source_label(monkeypatch):
+    import src.connectors as connectors
+
+    monkeypatch.setattr(connectors, "LOKI_PAGE", 2)
+    pages = [
+        {"data": {"result": [{"stream": {"service": "payflow-db", "aeip_source": "database"}, "values": [
+            ["1789466400000000000", "ERROR:  canceling statement due to lock timeout"],
+            ["1789466401000000000", "ERROR:  deadlock detected"]]}]}},
+        {"data": {"result": [{"stream": {"service": "payflow-api", "aeip_source": "app"}, "values": [
+            ["1789466402000000000", '{"level":"error","msg":"payment failed","stack":"File \\"/app/src/pay.py\\""}']]}]}},
+    ]
+    requests = []
+
+    def opener(request, timeout=30):
+        requests.append(request.full_url)
+        return _Response(json.dumps(pages[len(requests) - 1]).encode())
+
+    events, _ = run_connector(CONNECTORS["loki"], {"base_url": "http://loki:3100", "query": '{service=~"payflow-.+"}'},
+                              None, Http(opener), now=NOW, environ={})
+    assert len(requests) == 2 and "start=1789466401000000001" in requests[1]
+    assert [(event.source, event.kind) for event in events] == [
+        ("database", "lock_timeout"), ("database", "deadlock"), ("app", "error")]
+    assert events[2].files == ("app/src/pay.py",)
+
+
 def test_second_sync_starts_where_the_last_one_ended():
     api = FakeApi([("pagerduty.com", {"incidents": []})])
     run_connector(CONNECTORS["pagerduty"], {}, "2026-09-16T11:00:00+00:00", Http(api), now=NOW, environ=ENV)
