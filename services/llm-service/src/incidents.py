@@ -396,8 +396,14 @@ def detect_incidents(snapshot: RepositorySnapshot, events: Sequence[OpsEvent],
     for signals in _group_signals(timeline):
         start, end = signals[0].time, signals[-1].time
         firing = {item.fingerprint or item.title for item in signals if item.kind == "alert.firing"}
-        resolved_alerts = [item for item in timeline if item.kind == "alert.resolved" and item.time >= start
-                           and (item.fingerprint or item.title) in firing]
+        # Each alert closes at its first resolution after this incident started: the same alert firing again in a
+        # later incident must not stretch this one to that later resolution.
+        first_resolution: dict[str, TimelineItem] = {}
+        for item in timeline:
+            key = item.fingerprint or item.title
+            if item.kind == "alert.resolved" and item.time >= start and key in firing:
+                first_resolution.setdefault(key, item)
+        resolved_alerts = list(first_resolution.values())
         if resolved_alerts:
             end = max(end, max(item.time for item in resolved_alerts))
         all_resolved = firing <= {item.fingerprint or item.title for item in resolved_alerts}

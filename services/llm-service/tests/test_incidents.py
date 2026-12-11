@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from src.domain import Commit, RepositorySnapshot
+from src.events import parse_time
 from src.events import make_event
 from src.incidents import _paths_match, ai_narrative, build_timeline, detect_incidents
 from src.web_api import IntelligenceDemoService
@@ -150,3 +151,15 @@ def test_demo_incidents_find_the_deploy_and_the_migration():
     assert detail["rootCause"]["title"].startswith("Deploy of a6")
     assert {"vcs", "deploy", "app", "database", "alert"} <= {item["source"] for item in detail["timeline"]}
     assert service.overview()["incidents"][0]["id"] == listing[0]["id"]
+
+
+def test_an_alert_that_fires_again_later_does_not_stretch_the_earlier_incident():
+    def alert(minutes, kind):
+        return make_event({"source": "alert", "kind": kind, "time": at(minutes), "title": "Error rate high",
+                           "severity": "critical" if kind == "alert.firing" else "info", "fingerprint": "f1"})
+
+    events = [alert(0, "alert.firing"), error(1), alert(5, "alert.resolved"),
+              alert(120, "alert.firing"), error(121), alert(130, "alert.resolved")]
+    later, earlier = detect_incidents(snapshot([]), events)
+    assert earlier.end == parse_time(at(5)) and earlier.status == "resolved"
+    assert later.end == parse_time(at(130))
